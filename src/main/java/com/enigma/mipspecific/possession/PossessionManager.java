@@ -129,7 +129,7 @@ public final class PossessionManager {
         if (session.attacking && !session.wasAttacking) {
             Entity target = findLookTarget(mob, 3.8D);
             if (target instanceof LivingEntity living && living.isAlive()) {
-                mob.doHurtTarget(player.level(), living);
+                mob.doHurtTarget(player.serverLevel(), living);
             }
         }
 
