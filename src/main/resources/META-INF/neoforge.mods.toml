@@ -1,0 +1,24 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="mipspecific"
+version="${file.jarVersion}"
+displayName="MIP-specific"
+authors="Enigma"
+description='''A multiplayer entity possession and control mod for NeoForge 1.21.1.'''
+
+[[dependencies.mipspecific]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.234,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.mipspecific]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1,1.22)"
+ordering="NONE"
+side="BOTH"
