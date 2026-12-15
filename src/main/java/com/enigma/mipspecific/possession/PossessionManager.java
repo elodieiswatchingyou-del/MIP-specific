@@ -9,6 +9,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.GameType;
@@ -155,7 +156,14 @@ public final class PossessionManager {
 
         double speed = session.sprinting ? SPRINT_SPEED : session.sneaking ? SNEAK_SPEED : WALK_SPEED;
         Vec3 oldVelocity = mob.getDeltaMovement();
-        mob.setDeltaMovement(movement.x * speed, oldVelocity.y, movement.z * speed);
+        // A no-AI Mob has no MoveControl/Navigation to consume movement input.
+        // Apply the horizontal displacement directly so possession remains
+        // controllable even while its normal AI is disabled.
+        if (movement.lengthSqr() > 0.0D) {
+            mob.move(MoverType.SELF, new Vec3(movement.x * speed, 0.0D, movement.z * speed));
+        }
+        // Do not leave horizontal momentum behind; vertical physics remains vanilla.
+        mob.setDeltaMovement(0.0D, oldVelocity.y, 0.0D);
         mob.hasImpulse = true;
 
         if (session.jumping && !session.wasJumping && mob.onGround()) {
