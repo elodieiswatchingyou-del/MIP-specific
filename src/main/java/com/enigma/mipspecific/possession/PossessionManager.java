@@ -10,6 +10,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.level.ClipContext;
@@ -136,6 +137,11 @@ public final class PossessionManager {
         mob.setXRot(session.pitch);
         mob.setYHeadRot(session.yaw);
         mob.setYBodyRot(session.yaw);
+        // Keep the hidden ServerPlayer's rotation aligned with the possessed camera.
+        // Vanilla interaction and item-use checks read the player's rotation/eye position.
+        player.setYRot(session.yaw);
+        player.setXRot(session.pitch);
+        player.setYHeadRot(session.yaw);
         mob.setShiftKeyDown(session.sneaking);
         mob.setSprinting(session.sprinting);
 
@@ -157,10 +163,21 @@ public final class PossessionManager {
             mob.hasImpulse = true;
         }
 
-        if (session.attacking && !session.wasAttacking) {
+        if (session.attackCooldown > 0) {
+            session.attackCooldown--;
+        }
+        // Holding attack repeats at a mob-like attack cadence instead of requiring
+        // the player to release and press the mouse button for every hit.
+        if (session.attacking && session.attackCooldown <= 0) {
             Entity target = findLookTarget(mob, player, 3.8D);
             if (target instanceof LivingEntity living && living.isAlive()) {
+                mob.swing(InteractionHand.MAIN_HAND, true);
                 mob.doHurtTarget(living);
+                double attackSpeed = mob.getAttributeValue(Attributes.ATTACK_SPEED);
+                session.attackCooldown = Math.max(1, Math.min(40,
+                        (int) Math.ceil(20.0D / Math.max(0.1D, attackSpeed))));
+            } else {
+                session.attackCooldown = 3;
             }
         }
 
@@ -183,7 +200,6 @@ public final class PossessionManager {
         }
 
         session.wasJumping = session.jumping;
-        session.wasAttacking = session.attacking;
         session.wasInteracting = session.interacting;
     }
 
@@ -282,7 +298,7 @@ public final class PossessionManager {
         private boolean attacking;
         private boolean interacting;
         private boolean wasJumping;
-        private boolean wasAttacking;
+        private int attackCooldown;
         private boolean wasInteracting;
 
         private Session(Mob mob, GameType originalGameMode, Vec3 originalPosition, boolean originalNoAi,
