@@ -1,0 +1,207 @@
+package com.enigma.mipspecific.possession;
+
+import com.enigma.mipspecific.network.ControlInputPayload;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.server.level.ServerPlayer;
+
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+public final class PossessionManager {
+    private static final Map<UUID, Session> SESSIONS = new ConcurrentHashMap<>();
+    private static final double WALK_SPEED = 0.22;
+    private static final double SPRINT_SPEED = 0.34;
+    private static final double SNEAK_SPEED = 0.10;
+    private static final double JUMP_VELOCITY = 0.42;
+
+    private PossessionManager() {}
+
+    public static boolean start(ServerPlayer player) {
+        if (SESSIONS.containsKey(player.getUUID())) {
+            return false;
+        }
+
+        if (!(player.pick(8.0D, 0.0F, false) instanceof EntityHitResult hit)
+                || !(hit.getEntity() instanceof Mob mob)
+                || !mob.isAlive()
+                || mob == player) {
+            return false;
+        }
+
+        Session session = new Session(
+                mob,
+                player.gameMode.getGameModeForPlayer(),
+                player.position(),
+                mob.isNoAi()
+        );
+        SESSIONS.put(player.getUUID(), session);
+
+        mob.setNoAi(true);
+        mob.setTarget(null);
+        player.setGameMode(GameType.SPECTATOR);
+        player.teleportTo(mob.getX(), mob.getY(), mob.getZ());
+        player.setCamera(mob);
+        return true;
+    }
+
+    public static boolean stop(ServerPlayer player, boolean restorePlayer) {
+        Session session = SESSIONS.remove(player.getUUID());
+        if (session == null) {
+            return false;
+        }
+
+        Mob mob = session.mob;
+        if (mob.isAlive()) {
+            mob.setNoAi(session.originalNoAi);
+            mob.setDeltaMovement(Vec3.ZERO);
+            mob.setTarget(null);
+        }
+
+        if (restorePlayer && player.isAlive()) {
+            player.setCamera(player);
+            player.setGameMode(session.originalGameMode);
+            player.teleportTo(session.originalPosition.x, session.originalPosition.y, session.originalPosition.z);
+        }
+        return true;
+    }
+
+    public static void acceptInput(ServerPlayer player, ControlInputPayload input) {
+        Session session = SESSIONS.get(player.getUUID());
+        if (session == null || !session.mob.isAlive()) {
+            return;
+        }
+        session.strafe = clamp(input.strafe(), -1.0F, 1.0F);
+        session.forward = clamp(input.forward(), -1.0F, 1.0F);
+        session.yaw = wrapDegrees(input.yaw());
+        session.pitch = clamp(input.pitch(), -90.0F, 90.0F);
+        session.jumping = input.jumping();
+        session.sneaking = input.sneaking();
+        session.sprinting = input.sprinting();
+        session.attacking = input.attacking();
+        session.interacting = input.interacting();
+    }
+
+    public static void tick(ServerPlayer player) {
+        Session session = SESSIONS.get(player.getUUID());
+        if (session == null) {
+            return;
+        }
+        Mob mob = session.mob;
+        if (!mob.isAlive() || mob.level() != player.level()) {
+            stop(player, true);
+            return;
+        }
+
+        // Keep the spectator body close enough for vanilla interaction-distance checks.
+        player.teleportTo(mob.getX(), mob.getY(), mob.getZ());
+        mob.setYRot(session.yaw);
+        mob.setXRot(session.pitch);
+        mob.setYHeadRot(session.yaw);
+        mob.setYBodyRot(session.yaw);
+
+        float yawRadians = session.yaw * ((float) Math.PI / 180.0F);
+        Vec3 forwardVector = new Vec3(-Math.sin(yawRadians), 0.0D, Math.cos(yawRadians));
+        Vec3 rightVector = new Vec3(Math.cos(yawRadians), 0.0D, Math.sin(yawRadians));
+        Vec3 movement = forwardVector.scale(session.forward).add(rightVector.scale(session.strafe));
+        if (movement.lengthSqr() > 1.0D) {
+            movement = movement.normalize();
+        }
+
+        double speed = session.sprinting ? SPRINT_SPEED : session.sneaking ? SNEAK_SPEED : WALK_SPEED;
+        Vec3 oldVelocity = mob.getDeltaMovement();
+        mob.setDeltaMovement(movement.x * speed, oldVelocity.y, movement.z * speed);
+        mob.hasImpulse = true;
+
+        if (session.jumping && !session.wasJumping && mob.onGround()) {
+            mob.setDeltaMovement(mob.getDeltaMovement().x, JUMP_VELOCITY, mob.getDeltaMovement().z);
+            mob.hasImpulse = true;
+        }
+
+        if (session.attacking && !session.wasAttacking) {
+            Entity target = findLookTarget(mob, 3.8D);
+            if (target instanceof LivingEntity living && living.isAlive()) {
+                mob.doHurtTarget(player.level(), living);
+            }
+        }
+
+        if (session.interacting && !session.wasInteracting) {
+            Entity target = findLookTarget(mob, 4.5D);
+            if (target != null) {
+                target.interact(player, InteractionHand.MAIN_HAND);
+            }
+        }
+
+        session.wasJumping = session.jumping;
+        session.wasAttacking = session.attacking;
+        session.wasInteracting = session.interacting;
+    }
+
+    private static Entity findLookTarget(Mob mob, double range) {
+        Vec3 start = mob.getEyePosition();
+        Vec3 end = start.add(mob.getViewVector(1.0F).scale(range));
+        AABB searchBox = mob.getBoundingBox().expandTowards(mob.getViewVector(1.0F).scale(range)).inflate(1.0D);
+
+        Entity closest = null;
+        double closestDistance = range * range;
+        for (Entity candidate : mob.level().getEntities(mob, searchBox, entity ->
+                entity.isPickable() && entity.isAlive() && entity != mob)) {
+            var hit = candidate.getBoundingBox().inflate(0.2D).clip(start, end);
+            if (hit.isPresent()) {
+                double distance = start.distanceToSqr(hit.get());
+                if (distance < closestDistance) {
+                    closestDistance = distance;
+                    closest = candidate;
+                }
+            }
+        }
+        return closest;
+    }
+
+    private static float clamp(float value, float min, float max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
+    private static float wrapDegrees(float value) {
+        value %= 360.0F;
+        if (value >= 180.0F) value -= 360.0F;
+        if (value < -180.0F) value += 360.0F;
+        return value;
+    }
+
+    private static final class Session {
+        private final Mob mob;
+        private final GameType originalGameMode;
+        private final Vec3 originalPosition;
+        private final boolean originalNoAi;
+        private float strafe;
+        private float forward;
+        private float yaw;
+        private float pitch;
+        private boolean jumping;
+        private boolean sneaking;
+        private boolean sprinting;
+        private boolean attacking;
+        private boolean interacting;
+        private boolean wasJumping;
+        private boolean wasAttacking;
+        private boolean wasInteracting;
+
+        private Session(Mob mob, GameType originalGameMode, Vec3 originalPosition, boolean originalNoAi) {
+            this.mob = mob;
+            this.originalGameMode = originalGameMode;
+            this.originalPosition = originalPosition;
+            this.originalNoAi = originalNoAi;
+            this.yaw = mob.getYRot();
+            this.pitch = mob.getXRot();
+        }
+    }
+}
