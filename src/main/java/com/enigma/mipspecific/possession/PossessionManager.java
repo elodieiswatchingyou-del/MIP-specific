@@ -12,6 +12,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.server.level.ServerPlayer;
@@ -36,7 +37,8 @@ public final class PossessionManager {
 
         if (!(player.pick(8.0D, 0.0F, false) instanceof EntityHitResult hit)
                 || !(hit.getEntity() instanceof Mob mob)
-                || !mob.isAlive()) {
+                || !mob.isAlive()
+                || SESSIONS.values().stream().anyMatch(active -> active.mob.getUUID().equals(mob.getUUID()))) {
             return false;
         }
 
@@ -48,6 +50,7 @@ public final class PossessionManager {
                 mob.getTarget(),
                 mob.isShiftKeyDown(),
                 mob.isSprinting(),
+                mob.getDeltaMovement(),
                 player.isInvisible(),
                 player.noPhysics,
                 player.isNoGravity()
@@ -77,7 +80,7 @@ public final class PossessionManager {
         Mob mob = session.mob;
         if (mob.isAlive()) {
             mob.setNoAi(session.originalNoAi);
-            mob.setDeltaMovement(Vec3.ZERO);
+            mob.setDeltaMovement(session.originalVelocity);
             mob.setTarget(session.originalTarget != null && session.originalTarget.isAlive()
                     ? session.originalTarget : null);
             mob.setShiftKeyDown(session.originalShift);
@@ -101,6 +104,10 @@ public final class PossessionManager {
     public static void acceptInput(ServerPlayer player, ControlInputPayload input) {
         Session session = SESSIONS.get(player.getUUID());
         if (session == null || !session.mob.isAlive()) {
+            return;
+        }
+        if (!Float.isFinite(input.strafe()) || !Float.isFinite(input.forward())
+                || !Float.isFinite(input.yaw()) || !Float.isFinite(input.pitch())) {
             return;
         }
         session.strafe = clamp(input.strafe(), -1.0F, 1.0F);
@@ -162,7 +169,7 @@ public final class PossessionManager {
         if (session.interacting && !session.wasInteracting) {
             Entity target = findLookTarget(mob, player, 4.5D);
             if (target != null) {
-                target.interact(player, InteractionHand.MAIN_HAND);
+                player.interactOn(target, InteractionHand.MAIN_HAND);
             } else {
                 HitResult blockHit = mob.pick(4.5D, 1.0F, false);
                 if (blockHit instanceof BlockHitResult block) {
@@ -184,11 +191,19 @@ public final class PossessionManager {
 
     private static Entity findLookTarget(Mob mob, Player controller, double range) {
         Vec3 start = mob.getEyePosition();
-        Vec3 end = start.add(mob.getViewVector(1.0F).scale(range));
-        AABB searchBox = mob.getBoundingBox().expandTowards(mob.getViewVector(1.0F).scale(range)).inflate(1.0D);
+        Vec3 look = mob.getViewVector(1.0F);
+        Vec3 end = start.add(look.scale(range));
+        AABB searchBox = mob.getBoundingBox().expandTowards(look.scale(range)).inflate(1.0D);
+
+        // An entity behind a solid block must not be attackable or interactable.
+        HitResult blockHit = mob.level().clip(new ClipContext(
+                start, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mob));
+        double maxDistance = blockHit.getType() == HitResult.Type.MISS
+                ? range * range
+                : start.distanceToSqr(blockHit.getLocation());
 
         Entity closest = null;
-        double closestDistance = range * range;
+        double closestDistance = maxDistance;
         for (Entity candidate : mob.level().getEntities(mob, searchBox, entity ->
                 entity.isPickable() && entity.isAlive() && entity != mob && entity != controller)) {
             var hit = candidate.getBoundingBox().inflate(0.2D).clip(start, end);
@@ -222,6 +237,7 @@ public final class PossessionManager {
         private final LivingEntity originalTarget;
         private final boolean originalShift;
         private final boolean originalSprinting;
+        private final Vec3 originalVelocity;
         private final boolean originalInvisible;
         private final boolean originalNoPhysics;
         private final boolean originalNoGravity;
@@ -240,7 +256,7 @@ public final class PossessionManager {
 
         private Session(Mob mob, GameType originalGameMode, Vec3 originalPosition, boolean originalNoAi,
                         LivingEntity originalTarget, boolean originalShift, boolean originalSprinting,
-                        boolean originalInvisible, boolean originalNoPhysics, boolean originalNoGravity) {
+                        Vec3 originalVelocity, boolean originalInvisible, boolean originalNoPhysics, boolean originalNoGravity) {
             this.mob = mob;
             this.originalGameMode = originalGameMode;
             this.originalPosition = originalPosition;
@@ -248,6 +264,7 @@ public final class PossessionManager {
             this.originalTarget = originalTarget;
             this.originalShift = originalShift;
             this.originalSprinting = originalSprinting;
+            this.originalVelocity = originalVelocity;
             this.originalInvisible = originalInvisible;
             this.originalNoPhysics = originalNoPhysics;
             this.originalNoGravity = originalNoGravity;
