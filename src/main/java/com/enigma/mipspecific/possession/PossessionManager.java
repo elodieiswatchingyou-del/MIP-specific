@@ -44,6 +44,9 @@ public final class PossessionManager {
                 player.gameMode.getGameModeForPlayer(),
                 player.position(),
                 mob.isNoAi(),
+                mob.getTarget(),
+                mob.isShiftKeyDown(),
+                mob.isSprinting(),
                 player.isInvisible(),
                 player.noPhysics,
                 player.isNoGravity()
@@ -74,7 +77,10 @@ public final class PossessionManager {
         if (mob.isAlive()) {
             mob.setNoAi(session.originalNoAi);
             mob.setDeltaMovement(Vec3.ZERO);
-            mob.setTarget(null);
+            mob.setTarget(session.originalTarget != null && session.originalTarget.isAlive()
+                    ? session.originalTarget : null);
+            mob.setShiftKeyDown(session.originalShift);
+            mob.setSprinting(session.originalSprinting);
         }
 
         if (restorePlayer && player.isAlive()) {
@@ -122,6 +128,8 @@ public final class PossessionManager {
         mob.setXRot(session.pitch);
         mob.setYHeadRot(session.yaw);
         mob.setYBodyRot(session.yaw);
+        mob.setShiftKeyDown(session.sneaking);
+        mob.setSprinting(session.sprinting);
 
         float yawRadians = session.yaw * ((float) Math.PI / 180.0F);
         Vec3 forwardVector = new Vec3(-Math.sin(yawRadians), 0.0D, Math.cos(yawRadians));
@@ -197,6 +205,9 @@ public final class PossessionManager {
         private final GameType originalGameMode;
         private final Vec3 originalPosition;
         private final boolean originalNoAi;
+        private final LivingEntity originalTarget;
+        private final boolean originalShift;
+        private final boolean originalSprinting;
         private final boolean originalInvisible;
         private final boolean originalNoPhysics;
         private final boolean originalNoGravity;
@@ -214,11 +225,15 @@ public final class PossessionManager {
         private boolean wasInteracting;
 
         private Session(Mob mob, GameType originalGameMode, Vec3 originalPosition, boolean originalNoAi,
+                        LivingEntity originalTarget, boolean originalShift, boolean originalSprinting,
                         boolean originalInvisible, boolean originalNoPhysics, boolean originalNoGravity) {
             this.mob = mob;
             this.originalGameMode = originalGameMode;
             this.originalPosition = originalPosition;
             this.originalNoAi = originalNoAi;
+            this.originalTarget = originalTarget;
+            this.originalShift = originalShift;
+            this.originalSprinting = originalSprinting;
             this.originalInvisible = originalInvisible;
             this.originalNoPhysics = originalNoPhysics;
             this.originalNoGravity = originalNoGravity;
