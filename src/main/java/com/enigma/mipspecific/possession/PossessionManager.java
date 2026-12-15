@@ -1,6 +1,8 @@
 package com.enigma.mipspecific.possession;
 
 import com.enigma.mipspecific.network.ControlInputPayload;
+import com.enigma.mipspecific.network.PossessionStatePayload;
+import net.neoforged.neoforge.network.PacketDistributor;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -41,15 +43,24 @@ public final class PossessionManager {
                 mob,
                 player.gameMode.getGameModeForPlayer(),
                 player.position(),
-                mob.isNoAi()
+                mob.isNoAi(),
+                player.isInvisible(),
+                player.noPhysics,
+                player.isNoGravity()
         );
         SESSIONS.put(player.getUUID(), session);
 
         mob.setNoAi(true);
         mob.setTarget(null);
-        player.setGameMode(GameType.SPECTATOR);
+        // Keep the original game mode so right-click interactions remain valid.
+        // The camera is detached from the player body; the body itself is hidden and frozen.
+        player.setInvisible(true);
+        player.noPhysics = true;
+        player.setNoGravity(true);
+        player.setDeltaMovement(Vec3.ZERO);
         player.teleportTo(mob.getX(), mob.getY(), mob.getZ());
         player.setCamera(mob);
+        PacketDistributor.sendToPlayer(player, new PossessionStatePayload(true));
         return true;
     }
 
@@ -69,7 +80,11 @@ public final class PossessionManager {
         if (restorePlayer && player.isAlive()) {
             player.setCamera(player);
             player.setGameMode(session.originalGameMode);
+            player.noPhysics = session.originalNoPhysics;
+            player.setNoGravity(session.originalNoGravity);
+            player.setInvisible(session.originalInvisible);
             player.teleportTo(session.originalPosition.x, session.originalPosition.y, session.originalPosition.z);
+            PacketDistributor.sendToPlayer(player, new PossessionStatePayload(false));
         }
         return true;
     }
@@ -182,6 +197,9 @@ public final class PossessionManager {
         private final GameType originalGameMode;
         private final Vec3 originalPosition;
         private final boolean originalNoAi;
+        private final boolean originalInvisible;
+        private final boolean originalNoPhysics;
+        private final boolean originalNoGravity;
         private float strafe;
         private float forward;
         private float yaw;
@@ -195,11 +213,15 @@ public final class PossessionManager {
         private boolean wasAttacking;
         private boolean wasInteracting;
 
-        private Session(Mob mob, GameType originalGameMode, Vec3 originalPosition, boolean originalNoAi) {
+        private Session(Mob mob, GameType originalGameMode, Vec3 originalPosition, boolean originalNoAi,
+                        boolean originalInvisible, boolean originalNoPhysics, boolean originalNoGravity) {
             this.mob = mob;
             this.originalGameMode = originalGameMode;
             this.originalPosition = originalPosition;
             this.originalNoAi = originalNoAi;
+            this.originalInvisible = originalInvisible;
+            this.originalNoPhysics = originalNoPhysics;
+            this.originalNoGravity = originalNoGravity;
             this.yaw = mob.getYRot();
             this.pitch = mob.getXRot();
         }
