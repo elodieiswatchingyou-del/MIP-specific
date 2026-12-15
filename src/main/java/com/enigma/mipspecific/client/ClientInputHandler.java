@@ -30,11 +30,24 @@ public final class ClientInputHandler {
         float forward = (options.keyUp.isDown() ? 1.0F : 0.0F)
                 - (options.keyDown.isDown() ? 1.0F : 0.0F);
 
+        // Mouse input still updates the real player rotation while the camera is
+        // attached to a Mob. Copy that rotation onto the client-side camera entity
+        // immediately, then send the same angles to the server for movement/aiming.
+        float yaw = minecraft.player.getYRot();
+        float pitch = minecraft.player.getXRot();
+        var camera = minecraft.getCameraEntity();
+        if (camera != null && camera != minecraft.player) {
+            camera.setYRot(yaw);
+            camera.setXRot(pitch);
+            camera.setYHeadRot(yaw);
+            camera.setYBodyRot(yaw);
+        }
+
         PacketDistributor.sendToServer(new ControlInputPayload(
                 strafe,
                 forward,
-                minecraft.getCameraEntity() != null ? minecraft.getCameraEntity().getYRot() : minecraft.player.getYRot(),
-                minecraft.getCameraEntity() != null ? minecraft.getCameraEntity().getXRot() : minecraft.player.getXRot(),
+                yaw,
+                pitch,
                 options.keyJump.isDown(),
                 options.keyShift.isDown(),
                 options.keySprint.isDown(),
