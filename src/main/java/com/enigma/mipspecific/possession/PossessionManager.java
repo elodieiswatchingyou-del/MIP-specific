@@ -85,13 +85,15 @@ public final class PossessionManager {
             mob.setSprinting(session.originalSprinting);
         }
 
-        if (restorePlayer && player.isAlive()) {
-            player.setCamera(player);
-            player.setGameMode(session.originalGameMode);
-            player.noPhysics = session.originalNoPhysics;
-            player.setNoGravity(session.originalNoGravity);
-            player.setInvisible(session.originalInvisible);
-            player.teleportTo(session.originalPosition.x, session.originalPosition.y, session.originalPosition.z);
+        if (restorePlayer) {
+            if (player.isAlive()) {
+                player.setCamera(player);
+                player.setGameMode(session.originalGameMode);
+                player.noPhysics = session.originalNoPhysics;
+                player.setNoGravity(session.originalNoGravity);
+                player.setInvisible(session.originalInvisible);
+                player.teleportTo(session.originalPosition.x, session.originalPosition.y, session.originalPosition.z);
+            }
             PacketDistributor.sendToPlayer(player, new PossessionStatePayload(false));
         }
         return true;
@@ -124,7 +126,7 @@ public final class PossessionManager {
             return;
         }
 
-        // Keep the spectator body close enough for vanilla interaction-distance checks.
+        // Keep the hidden controller close enough for vanilla interaction-distance checks.
         player.teleportTo(mob.getX(), mob.getY(), mob.getZ());
         mob.setYRot(session.yaw);
         mob.setXRot(session.pitch);
