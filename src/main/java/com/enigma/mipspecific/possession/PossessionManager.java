@@ -4,6 +4,8 @@ import com.enigma.mipspecific.network.ControlInputPayload;
 import com.enigma.mipspecific.network.PossessionStatePayload;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -160,6 +162,17 @@ public final class PossessionManager {
             Entity target = findLookTarget(mob, 4.5D);
             if (target != null) {
                 target.interact(player, InteractionHand.MAIN_HAND);
+            } else {
+                HitResult blockHit = mob.pick(4.5D, 1.0F, false);
+                if (blockHit instanceof BlockHitResult block) {
+                    player.gameMode.useItemOn(player, player.serverLevel(),
+                            player.getItemInHand(InteractionHand.MAIN_HAND),
+                            InteractionHand.MAIN_HAND, block);
+                } else {
+                    player.gameMode.useItem(player, player.serverLevel(),
+                            player.getItemInHand(InteractionHand.MAIN_HAND),
+                            InteractionHand.MAIN_HAND);
+                }
             }
         }
 
