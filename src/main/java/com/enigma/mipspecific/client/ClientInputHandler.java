@@ -6,8 +6,8 @@ import net.minecraft.client.Minecraft;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 @EventBusSubscriber(modid = MIPSpecific.MOD_ID, value = Dist.CLIENT)
 public final class ClientInputHandler {
@@ -16,7 +16,9 @@ public final class ClientInputHandler {
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.player == null || minecraft.level == null || !minecraft.player.isSpectator()) {
+        if (!PossessionClientState.isActive()
+                || minecraft.player == null
+                || minecraft.level == null) {
             return;
         }
 
