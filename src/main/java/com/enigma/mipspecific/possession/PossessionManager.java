@@ -13,7 +13,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -35,9 +34,8 @@ public final class PossessionManager {
             return false;
         }
 
-        if (!(player.pick(8.0D, 0.0F, false) instanceof EntityHitResult hit)
-                || !(hit.getEntity() instanceof Mob mob)
-                || !mob.isAlive()
+        Mob mob = findLookedAtMob(player, 8.0D);
+        if (mob == null
                 || SESSIONS.values().stream().anyMatch(active -> active.mob.getUUID().equals(mob.getUUID()))) {
             return false;
         }
@@ -187,6 +185,39 @@ public final class PossessionManager {
         session.wasJumping = session.jumping;
         session.wasAttacking = session.attacking;
         session.wasInteracting = session.interacting;
+    }
+
+    /**
+     * ServerPlayer#pick performs a block ray trace; it does not return the
+     * entity under the crosshair. Resolve the entity ray explicitly on the
+     * server so /possess works in both integrated and dedicated servers.
+     */
+    private static Mob findLookedAtMob(ServerPlayer player, double range) {
+        Vec3 start = player.getEyePosition();
+        Vec3 look = player.getViewVector(1.0F);
+        Vec3 end = start.add(look.scale(range));
+        AABB searchBox = player.getBoundingBox().expandTowards(look.scale(range)).inflate(1.0D);
+
+        HitResult blockHit = player.level().clip(new ClipContext(
+                start, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+        double maxDistance = blockHit.getType() == HitResult.Type.MISS
+                ? range * range
+                : start.distanceToSqr(blockHit.getLocation());
+
+        Mob closest = null;
+        double closestDistance = maxDistance;
+        for (Entity candidate : player.level().getEntities(player, searchBox, entity ->
+                entity instanceof Mob mob && mob.isAlive() && mob.isPickable())) {
+            var hit = candidate.getBoundingBox().inflate(0.2D).clip(start, end);
+            if (hit.isPresent()) {
+                double distance = start.distanceToSqr(hit.get());
+                if (distance < closestDistance) {
+                    closestDistance = distance;
+                    closest = (Mob) candidate;
+                }
+            }
+        }
+        return closest;
     }
 
     private static Entity findLookTarget(Mob mob, Player controller, double range) {
