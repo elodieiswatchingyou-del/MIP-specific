@@ -33,8 +33,8 @@ public final class ClientInputHandler {
         PacketDistributor.sendToServer(new ControlInputPayload(
                 strafe,
                 forward,
-                minecraft.player.getYRot(),
-                minecraft.player.getXRot(),
+                minecraft.getCameraEntity() != null ? minecraft.getCameraEntity().getYRot() : minecraft.player.getYRot(),
+                minecraft.getCameraEntity() != null ? minecraft.getCameraEntity().getXRot() : minecraft.player.getXRot(),
                 options.keyJump.isDown(),
                 options.keyShift.isDown(),
                 options.keySprint.isDown(),
