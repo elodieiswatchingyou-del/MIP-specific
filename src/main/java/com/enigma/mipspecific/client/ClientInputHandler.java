@@ -16,9 +16,11 @@ public final class ClientInputHandler {
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft minecraft = Minecraft.getInstance();
-        if (!PossessionClientState.isActive()
-                || minecraft.player == null
-                || minecraft.level == null) {
+        if (minecraft.player == null || minecraft.level == null) {
+            PossessionClientState.setActive(false);
+            return;
+        }
+        if (!PossessionClientState.isActive()) {
             return;
         }
 
