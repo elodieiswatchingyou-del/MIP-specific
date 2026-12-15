@@ -152,14 +152,14 @@ public final class PossessionManager {
         }
 
         if (session.attacking && !session.wasAttacking) {
-            Entity target = findLookTarget(mob, 3.8D);
+            Entity target = findLookTarget(mob, player, 3.8D);
             if (target instanceof LivingEntity living && living.isAlive()) {
                 mob.doHurtTarget(player.serverLevel(), living);
             }
         }
 
         if (session.interacting && !session.wasInteracting) {
-            Entity target = findLookTarget(mob, 4.5D);
+            Entity target = findLookTarget(mob, player, 4.5D);
             if (target != null) {
                 target.interact(player, InteractionHand.MAIN_HAND);
             } else {
@@ -181,7 +181,7 @@ public final class PossessionManager {
         session.wasInteracting = session.interacting;
     }
 
-    private static Entity findLookTarget(Mob mob, double range) {
+    private static Entity findLookTarget(Mob mob, Player controller, double range) {
         Vec3 start = mob.getEyePosition();
         Vec3 end = start.add(mob.getViewVector(1.0F).scale(range));
         AABB searchBox = mob.getBoundingBox().expandTowards(mob.getViewVector(1.0F).scale(range)).inflate(1.0D);
@@ -189,7 +189,7 @@ public final class PossessionManager {
         Entity closest = null;
         double closestDistance = range * range;
         for (Entity candidate : mob.level().getEntities(mob, searchBox, entity ->
-                entity.isPickable() && entity.isAlive() && entity != mob)) {
+                entity.isPickable() && entity.isAlive() && entity != mob && entity != controller)) {
             var hit = candidate.getBoundingBox().inflate(0.2D).clip(start, end);
             if (hit.isPresent()) {
                 double distance = start.distanceToSqr(hit.get());
