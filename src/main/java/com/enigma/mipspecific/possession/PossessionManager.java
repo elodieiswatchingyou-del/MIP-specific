@@ -36,8 +36,7 @@ public final class PossessionManager {
 
         if (!(player.pick(8.0D, 0.0F, false) instanceof EntityHitResult hit)
                 || !(hit.getEntity() instanceof Mob mob)
-                || !mob.isAlive()
-                || mob == player) {
+                || !mob.isAlive()) {
             return false;
         }
 
@@ -156,7 +155,7 @@ public final class PossessionManager {
         if (session.attacking && !session.wasAttacking) {
             Entity target = findLookTarget(mob, player, 3.8D);
             if (target instanceof LivingEntity living && living.isAlive()) {
-                mob.doHurtTarget(player.serverLevel(), living);
+                mob.doHurtTarget(living);
             }
         }
 
