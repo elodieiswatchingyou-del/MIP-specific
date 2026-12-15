@@ -1,0 +1,68 @@
+package com.enigma.mipspecific;
+
+import com.enigma.mipspecific.network.ControlInputPayload;
+import com.enigma.mipspecific.network.MIPPayloads;
+import com.enigma.mipspecific.possession.PossessionManager;
+import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+
+@Mod(MIPSpecific.MOD_ID)
+public final class MIPSpecific {
+    public static final String MOD_ID = "mipspecific";
+
+    public MIPSpecific(IEventBus modBus) {
+        modBus.addListener(this::registerPayloads);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.register(this);
+    }
+
+    private void registerPayloads(RegisterPayloadHandlersEvent event) {
+        MIPPayloads.register(event);
+    }
+
+    @SubscribeEvent
+    public void onRegisterCommands(RegisterCommandsEvent event) {
+        event.getDispatcher().register(Commands.literal("possess")
+                .executes(context -> {
+                    ServerPlayer player = context.getSource().getPlayerOrException();
+                    if (PossessionManager.start(player)) {
+                        player.sendSystemMessage(Component.literal("You are now possessing that entity. Use /unpossess to return."));
+                        return 1;
+                    }
+                    player.sendSystemMessage(Component.literal("No controllable Mob in sight. Look at a Mob within 8 blocks."));
+                    return 0;
+                }));
+
+        event.getDispatcher().register(Commands.literal("unpossess")
+                .executes(context -> {
+                    ServerPlayer player = context.getSource().getPlayerOrException();
+                    if (PossessionManager.stop(player, true)) {
+                        player.sendSystemMessage(Component.literal("Possession ended."));
+                        return 1;
+                    }
+                    player.sendSystemMessage(Component.literal("You are not possessing an entity."));
+                    return 0;
+                }));
+    }
+
+    @SubscribeEvent
+    public void onPlayerTick(PlayerTickEvent.Post event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            PossessionManager.tick(player);
+        }
+    }
+
+    @SubscribeEvent
+    public void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            PossessionManager.stop(player, false);
+        }
+    }
+}
