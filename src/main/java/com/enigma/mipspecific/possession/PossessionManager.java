@@ -11,7 +11,6 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.AABB;
@@ -76,6 +75,9 @@ public final class PossessionManager {
     public static boolean stop(ServerPlayer player, boolean restorePlayer) {
         Session session = SESSIONS.remove(player.getUUID());
         if (session == null) {
+            if (restorePlayer) {
+                recoverOrphanedPlayer(player);
+            }
             return false;
         }
 
@@ -101,6 +103,22 @@ public final class PossessionManager {
             PacketDistributor.sendToPlayer(player, new PossessionStatePayload(false));
         }
         return true;
+    }
+
+    /**
+     * Repair stale controller flags left by an interrupted/older possession
+     * session. Only non-spectators are normalized; spectator physics is vanilla.
+     */
+    public static void recoverOrphanedPlayer(ServerPlayer player) {
+        if (SESSIONS.containsKey(player.getUUID()) || !player.isAlive()) {
+            return;
+        }
+        player.setCamera(player);
+        if (player.gameMode.getGameModeForPlayer() != GameType.SPECTATOR) {
+            player.noPhysics = false;
+            player.setNoGravity(false);
+            player.setInvisible(false);
+        }
     }
 
     public static void acceptInput(ServerPlayer player, ControlInputPayload input) {
@@ -157,16 +175,15 @@ public final class PossessionManager {
         }
 
         double speed = session.sprinting ? SPRINT_SPEED : session.sneaking ? SNEAK_SPEED : WALK_SPEED;
-        Vec3 oldVelocity = mob.getDeltaMovement();
-        // A no-AI Mob has no MoveControl/Navigation to consume movement input.
-        // Apply the horizontal displacement directly so possession remains
-        // controllable even while its normal AI is disabled.
+        Vec3 currentVelocity = mob.getDeltaMovement();
+        // Feed horizontal velocity into the normal LivingEntity travel/physics
+        // pipeline. Do not call move() directly or overwrite vertical velocity:
+        // vanilla must remain responsible for gravity, collisions and falling.
+        Vec3 horizontalVelocity = movement.scale(speed);
+        mob.setDeltaMovement(horizontalVelocity.x, currentVelocity.y, horizontalVelocity.z);
         if (movement.lengthSqr() > 0.0D) {
-            mob.move(MoverType.SELF, new Vec3(movement.x * speed, 0.0D, movement.z * speed));
+            mob.hasImpulse = true;
         }
-        // Do not leave horizontal momentum behind; vertical physics remains vanilla.
-        mob.setDeltaMovement(0.0D, oldVelocity.y, 0.0D);
-        mob.hasImpulse = true;
 
         if (!session.jumping) {
             session.jumpTriggered = false;
@@ -191,28 +208,26 @@ public final class PossessionManager {
                     mob.doHurtTarget(living);
                     session.attackCooldown = 10;
                 }
-            } else {
+            } else if (!session.attackConsumed) {
                 HitResult miningHit = mob.pick(5.0D, 1.0F, false);
                 if (miningHit instanceof BlockHitResult blockHit
                         && blockHit.getType() == HitResult.Type.BLOCK) {
-                    BlockPos pos = blockHit.getBlockPos();
-                    if (!pos.equals(session.miningPos)) {
-                        stopMining(player, session);
-                        session.miningPos = pos.immutable();
-                        player.gameMode.handleBlockBreakAction(
-                                session.miningPos,
-                                ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK,
-                                blockHit.getDirection(),
-                                player.level().getMaxBuildHeight(),
-                                session.nextSequence++
-                        );
-                    }
-                } else {
-                    stopMining(player, session);
+                    session.miningPos = blockHit.getBlockPos().immutable();
+                    player.gameMode.handleBlockBreakAction(
+                            session.miningPos,
+                            ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK,
+                            blockHit.getDirection(),
+                            player.level().getMaxBuildHeight(),
+                            session.nextSequence++
+                    );
+                    // One press can initiate only one block break. Require the
+                    // player to release and press again before selecting another.
+                    session.attackConsumed = true;
                 }
             }
         } else {
             stopMining(player, session);
+            session.attackConsumed = false;
         }
 
         if (session.interacting && !session.wasInteracting) {
@@ -344,6 +359,7 @@ public final class PossessionManager {
         private boolean attacking;
         private boolean interacting;
         private boolean jumpTriggered;
+        private boolean attackConsumed;
         private BlockPos miningPos;
         private int nextSequence;
         private int attackCooldown;
