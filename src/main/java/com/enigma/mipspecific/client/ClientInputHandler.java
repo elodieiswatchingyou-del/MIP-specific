@@ -8,7 +8,6 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
-import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 @EventBusSubscriber(modid = MIPSpecific.MOD_ID, value = Dist.CLIENT)
@@ -41,17 +40,16 @@ public final class ClientInputHandler {
         float forward = (options.keyUp.isDown() ? 1.0F : 0.0F)
                 - (options.keyDown.isDown() ? 1.0F : 0.0F);
 
-        // Mouse input still updates the real player rotation while the camera is
-        // attached to a Mob. Copy that rotation onto the client-side camera entity
-        // immediately, then send the same angles to the server for movement/aiming.
-        float yaw = minecraft.player.getYRot();
-        float pitch = minecraft.player.getXRot();
+        // Mouse input is applied to the active camera entity. Read its live
+        // rotation instead of copying the hidden player's stale rotation back
+        // onto it (which caused a client/server tug-of-war and right-turn jitter).
         var camera = minecraft.getCameraEntity();
+        float yaw = camera != null ? camera.getYRot() : minecraft.player.getYRot();
+        float pitch = camera != null ? camera.getXRot() : minecraft.player.getXRot();
         if (camera != null && camera != minecraft.player) {
-            camera.setYRot(yaw);
-            camera.setXRot(pitch);
-            camera.setYHeadRot(yaw);
-            camera.setYBodyRot(yaw);
+            // Avoid interpolation between an old angle and a wrapped new angle.
+            camera.yRotO = yaw;
+            camera.xRotO = pitch;
         }
 
         PacketDistributor.sendToServer(new ControlInputPayload(
