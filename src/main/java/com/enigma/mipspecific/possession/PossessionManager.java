@@ -11,6 +11,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.AABB;
@@ -176,14 +177,27 @@ public final class PossessionManager {
 
         double speed = session.sprinting ? SPRINT_SPEED : session.sneaking ? SNEAK_SPEED : WALK_SPEED;
         Vec3 currentVelocity = mob.getDeltaMovement();
-        // Feed horizontal velocity into the normal LivingEntity travel/physics
-        // pipeline. Do not call move() directly or overwrite vertical velocity:
-        // vanilla must remain responsible for gravity, collisions and falling.
         Vec3 horizontalVelocity = movement.scale(speed);
-        mob.setDeltaMovement(horizontalVelocity.x, currentVelocity.y, horizontalVelocity.z);
-        if (movement.lengthSqr() > 0.0D) {
-            mob.hasImpulse = true;
+
+        // Mob AI is disabled during possession, which also prevents its normal
+        // travel() path from consuming the velocity we send. Move it explicitly,
+        // while applying the same basic gravity/drag step that vanilla normally
+        // performs. This preserves collision resolution and lets it fall/jump.
+        double verticalVelocity = currentVelocity.y;
+        if (!mob.isNoGravity() && !mob.isInWaterOrBubble() && !mob.onGround()) {
+            verticalVelocity = (verticalVelocity - 0.08D) * 0.98D;
+        } else if (mob.onGround() && verticalVelocity < 0.0D) {
+            verticalVelocity = 0.0D;
         }
+        mob.setDeltaMovement(horizontalVelocity.x, verticalVelocity, horizontalVelocity.z);
+        mob.move(MoverType.SELF, mob.getDeltaMovement());
+        if (mob.horizontalCollision) {
+            mob.setDeltaMovement(0.0D, mob.getDeltaMovement().y, 0.0D);
+        }
+        if (mob.verticalCollision && mob.getDeltaMovement().y < 0.0D) {
+            mob.setDeltaMovement(mob.getDeltaMovement().x, 0.0D, mob.getDeltaMovement().z);
+        }
+        mob.hasImpulse = true;
 
         if (!session.jumping) {
             session.jumpTriggered = false;
