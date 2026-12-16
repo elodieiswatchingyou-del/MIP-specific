@@ -59,6 +59,8 @@ public final class PossessionManager {
                 player.isNoGravity()
         );
         SESSIONS.put(player.getUUID(), session);
+        // Clear any zombie that had already acquired the hidden controller.
+        clearMobsTargetingPlayer(player, null);
 
         mob.setNoAi(true);
         mob.setTarget(null);
@@ -144,7 +146,7 @@ public final class PossessionManager {
     }
 
     /** Clear stale hostile targets when the real player dies or respawns. */
-    public static void clearTargetsOnPlayerDeath(ServerPlayer player, Entity attacker) {
+    public static void clearMobsTargetingPlayer(ServerPlayer player, Entity attacker) {
         if (attacker instanceof Mob mob && mob.getTarget() == player) {
             mob.setTarget(null);
         }
