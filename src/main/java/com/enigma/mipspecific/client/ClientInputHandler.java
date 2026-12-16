@@ -46,6 +46,11 @@ public final class ClientInputHandler {
             return;
         }
 
+        // The server hides the controller too, but force the local render
+        // state immediately: canceling RenderPlayerEvent.Pre suppresses the
+        // player model, while the entity dispatcher may still draw its shadow.
+        minecraft.player.setInvisible(true);
+
         var options = minecraft.options;
         float strafe = (options.keyRight.isDown() ? 1.0F : 0.0F)
                 - (options.keyLeft.isDown() ? 1.0F : 0.0F);
