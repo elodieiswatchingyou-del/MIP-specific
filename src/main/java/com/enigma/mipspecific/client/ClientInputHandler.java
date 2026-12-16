@@ -8,11 +8,23 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
+import net.neoforged.neoforge.client.event.RenderPlayerEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 @EventBusSubscriber(modid = MIPSpecific.MOD_ID, value = Dist.CLIENT)
 public final class ClientInputHandler {
     private ClientInputHandler() {}
+
+    @SubscribeEvent
+    public static void onRenderPlayer(RenderPlayerEvent.Pre event) {
+        // The controller's real player entity remains at the possessed Mob's
+        // position for server-side interaction checks. Explicitly suppress its
+        // player renderer on the client so it cannot appear inside the Mob.
+        if (PossessionClientState.isActive()
+                && Minecraft.getInstance().player == event.getEntity()) {
+            event.setCanceled(true);
+        }
+    }
 
     @SubscribeEvent
     public static void onRenderHand(RenderHandEvent event) {
