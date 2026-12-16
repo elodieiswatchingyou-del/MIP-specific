@@ -12,6 +12,7 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
@@ -78,9 +79,35 @@ public final class MIPSpecific {
     }
 
     @SubscribeEvent
-    public void onPlayerDeath(LivingDeathEvent event) {
+    public void onPlayerRespawn(PlayerEvent.PlayerRespawnEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
+            // A death ends the possession session, but the respawned player is a
+            // new entity instance. Normalize controller-only flags on that instance.
+            PossessionManager.recoverOrphanedPlayer(player);
+            PossessionManager.clearTargetsOnPlayerDeath(player, null);
+        }
+    }
+
+    @SubscribeEvent
+    public void onLivingDeath(LivingDeathEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            // Stop possession and release its Mob even if the controller died first.
             PossessionManager.stop(player, true);
+            PossessionManager.clearTargetsOnPlayerDeath(player, event.getSource().getEntity());
+        } else if (event.getEntity() instanceof net.minecraft.world.entity.Mob mob) {
+            // Do not leave the player camera attached to a Mob that has died.
+            PossessionManager.stopForMobDeath(mob);
+        }
+    }
+
+    @SubscribeEvent
+    public void onLivingChangeTarget(LivingChangeTargetEvent event) {
+        // During possession hostile mobs see the hidden ServerPlayer at the
+        // possessed Mob's position. Prevent them from acquiring that controller
+        // as a target; otherwise attacks appear to hit the possessed Mob.
+        if (event.getNewAboutToBeSetTarget() instanceof ServerPlayer player
+                && PossessionManager.isPossessing(player)) {
+            event.setCanceled(true);
         }
     }
 }
