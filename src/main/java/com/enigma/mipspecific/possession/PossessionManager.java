@@ -45,6 +45,7 @@ public final class PossessionManager {
         }
 
         Session session = new Session(
+                player,
                 mob,
                 player.gameMode.getGameModeForPlayer(),
                 player.position(),
@@ -101,8 +102,10 @@ public final class PossessionManager {
                 player.setInvisible(session.originalInvisible);
                 player.teleportTo(session.originalPosition.x, session.originalPosition.y, session.originalPosition.z);
             }
-            PacketDistributor.sendToPlayer(player, new PossessionStatePayload(false));
         }
+        // Always clear the client-side possession flag, including when the
+        // controller died and its physical state must be normalized on respawn.
+        PacketDistributor.sendToPlayer(player, new PossessionStatePayload(false));
         return true;
     }
 
@@ -119,6 +122,36 @@ public final class PossessionManager {
             player.noPhysics = false;
             player.setNoGravity(false);
             player.setInvisible(false);
+        }
+    }
+
+    /** True while this player is the hidden controller of a possessed Mob. */
+    public static boolean isPossessing(Player player) {
+        return SESSIONS.containsKey(player.getUUID());
+    }
+
+    /**
+     * End a session immediately when its possessed Mob dies. Waiting for the
+     * next player tick can leave the client camera attached to a removed entity.
+     */
+    public static void stopForMobDeath(Mob mob) {
+        for (Session session : SESSIONS.values()) {
+            if (session.mob.getUUID().equals(mob.getUUID())) {
+                stop(session.controller, true);
+                return;
+            }
+        }
+    }
+
+    /** Clear stale hostile targets when the real player dies or respawns. */
+    public static void clearTargetsOnPlayerDeath(ServerPlayer player, Entity attacker) {
+        if (attacker instanceof Mob mob && mob.getTarget() == player) {
+            mob.setTarget(null);
+        }
+        for (Entity entity : player.level().getEntities(
+                player, player.getBoundingBox().inflate(32.0D),
+                candidate -> candidate instanceof Mob mob && mob.getTarget() == player)) {
+            ((Mob) entity).setTarget(null);
         }
     }
 
@@ -352,6 +385,7 @@ public final class PossessionManager {
     }
 
     private static final class Session {
+        private final ServerPlayer controller;
         private final Mob mob;
         private final GameType originalGameMode;
         private final Vec3 originalPosition;
@@ -379,9 +413,10 @@ public final class PossessionManager {
         private int attackCooldown;
         private boolean wasInteracting;
 
-        private Session(Mob mob, GameType originalGameMode, Vec3 originalPosition, boolean originalNoAi,
+        private Session(ServerPlayer controller, Mob mob, GameType originalGameMode, Vec3 originalPosition, boolean originalNoAi,
                         LivingEntity originalTarget, boolean originalShift, boolean originalSprinting,
                         Vec3 originalVelocity, boolean originalInvisible, boolean originalNoPhysics, boolean originalNoGravity) {
+            this.controller = controller;
             this.mob = mob;
             this.originalGameMode = originalGameMode;
             this.originalPosition = originalPosition;
