@@ -84,7 +84,7 @@ public final class MIPSpecific {
             // A death ends the possession session, but the respawned player is a
             // new entity instance. Normalize controller-only flags on that instance.
             PossessionManager.recoverOrphanedPlayer(player);
-            PossessionManager.clearTargetsOnPlayerDeath(player, null);
+            PossessionManager.clearMobsTargetingPlayer(player, null);
         }
     }
 
@@ -93,7 +93,7 @@ public final class MIPSpecific {
         if (event.getEntity() instanceof ServerPlayer player) {
             // Stop possession and release its Mob even if the controller died first.
             PossessionManager.stop(player, true);
-            PossessionManager.clearTargetsOnPlayerDeath(player, event.getSource().getEntity());
+            PossessionManager.clearMobsTargetingPlayer(player, event.getSource().getEntity());
         } else if (event.getEntity() instanceof net.minecraft.world.entity.Mob mob) {
             // Do not leave the player camera attached to a Mob that has died.
             PossessionManager.stopForMobDeath(mob);
