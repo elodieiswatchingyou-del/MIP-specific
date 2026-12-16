@@ -112,7 +112,7 @@ public final class MIPSpecific {
         // possessed Mob's position. Prevent them from acquiring that controller
         // as a target; otherwise attacks appear to hit the possessed Mob.
         if (event.getNewAboutToBeSetTarget() instanceof ServerPlayer player
-                && PossessionManager.isPossessing(player)) {
+                && (player.isCreative() || PossessionManager.isPossessing(player))) {
             event.setCanceled(true);
         }
     }
