@@ -48,7 +48,8 @@ public final class MIPSpecific {
                         player.sendSystemMessage(Component.literal("Possession ended."));
                         return 1;
                     }
-                    player.sendSystemMessage(Component.literal("You are not possessing an entity."));
+                    PossessionManager.recoverOrphanedPlayer(player);
+                    player.sendSystemMessage(Component.literal("No active possession session. Player movement state has been reset."));
                     return 0;
                 }));
     }
@@ -61,9 +62,18 @@ public final class MIPSpecific {
     }
 
     @SubscribeEvent
+    public void onPlayerLogin(PlayerEvent.PlayerLoggedInEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            // Repair stale no-physics/no-gravity flags from an interrupted older session.
+            PossessionManager.recoverOrphanedPlayer(player);
+        }
+    }
+
+    @SubscribeEvent
     public void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
-            PossessionManager.stop(player, false);
+            // Restore the real player before logout/save; never leave controller flags behind.
+            PossessionManager.stop(player, true);
         }
     }
 
