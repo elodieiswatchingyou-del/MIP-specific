@@ -11,6 +11,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameType;
@@ -248,10 +249,11 @@ public final class PossessionManager {
 
         if (session.attacking) {
             Entity target = findLookTarget(mob, player, 3.8D);
-            if (target instanceof LivingEntity living && living.isAlive()) {
+            if (target instanceof LivingEntity living && living.isAlive()
+                    && mob.getAttributes().hasAttribute(Attributes.ATTACK_DAMAGE)) {
                 stopMining(player, session);
-                // Many mobs do not define ATTACK_SPEED. Use a safe fixed cadence
-                // instead of querying an attribute that may not exist.
+                // Only mobs with an attack-damage attribute can use vanilla melee combat.
+                // Chickens, cows, and other passive mobs must never call doHurtTarget().
                 if (session.attackCooldown <= 0) {
                     mob.swing(InteractionHand.MAIN_HAND, true);
                     mob.doHurtTarget(living);
