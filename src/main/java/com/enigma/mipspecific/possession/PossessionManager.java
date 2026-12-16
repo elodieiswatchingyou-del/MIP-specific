@@ -189,6 +189,11 @@ public final class PossessionManager {
             return;
         }
 
+        // Reassert server-side invisibility every tick. Some server mods or
+        // entity-state updates can clear the flag after possession starts;
+        // without this, remote clients may render the player inside the Mob.
+        player.setInvisible(true);
+
         // Keep the hidden controller close enough for vanilla interaction-distance checks.
         player.teleportTo(mob.getX(), mob.getY(), mob.getZ());
         mob.setYRot(session.yaw);
