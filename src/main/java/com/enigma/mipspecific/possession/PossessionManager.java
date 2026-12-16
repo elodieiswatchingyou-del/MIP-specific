@@ -4,6 +4,8 @@ import com.enigma.mipspecific.network.ControlInputPayload;
 import com.enigma.mipspecific.network.PossessionStatePayload;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.entity.Entity;
@@ -11,12 +13,12 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 
 import java.util.Map;
 import java.util.UUID;
@@ -148,7 +150,7 @@ public final class PossessionManager {
 
         float yawRadians = session.yaw * ((float) Math.PI / 180.0F);
         Vec3 forwardVector = new Vec3(-Math.sin(yawRadians), 0.0D, Math.cos(yawRadians));
-        Vec3 rightVector = new Vec3(Math.cos(yawRadians), 0.0D, Math.sin(yawRadians));
+        Vec3 rightVector = new Vec3(-Math.cos(yawRadians), 0.0D, -Math.sin(yawRadians));
         Vec3 movement = forwardVector.scale(session.forward).add(rightVector.scale(session.strafe));
         if (movement.lengthSqr() > 1.0D) {
             movement = movement.normalize();
@@ -166,27 +168,51 @@ public final class PossessionManager {
         mob.setDeltaMovement(0.0D, oldVelocity.y, 0.0D);
         mob.hasImpulse = true;
 
-        if (session.jumping && !session.wasJumping && mob.onGround()) {
+        if (!session.jumping) {
+            session.jumpTriggered = false;
+        } else if (!session.jumpTriggered && (mob.onGround() || mob.isInWaterOrBubble())) {
             mob.setDeltaMovement(mob.getDeltaMovement().x, JUMP_VELOCITY, mob.getDeltaMovement().z);
             mob.hasImpulse = true;
+            session.jumpTriggered = true;
         }
 
         if (session.attackCooldown > 0) {
             session.attackCooldown--;
         }
-        // Holding attack repeats at a mob-like attack cadence instead of requiring
-        // the player to release and press the mouse button for every hit.
-        if (session.attacking && session.attackCooldown <= 0) {
+
+        if (session.attacking) {
             Entity target = findLookTarget(mob, player, 3.8D);
             if (target instanceof LivingEntity living && living.isAlive()) {
-                mob.swing(InteractionHand.MAIN_HAND, true);
-                mob.doHurtTarget(living);
-                double attackSpeed = mob.getAttributeValue(Attributes.ATTACK_SPEED);
-                session.attackCooldown = Math.max(1, Math.min(40,
-                        (int) Math.ceil(20.0D / Math.max(0.1D, attackSpeed))));
+                stopMining(player, session);
+                // Many mobs do not define ATTACK_SPEED. Use a safe fixed cadence
+                // instead of querying an attribute that may not exist.
+                if (session.attackCooldown <= 0) {
+                    mob.swing(InteractionHand.MAIN_HAND, true);
+                    mob.doHurtTarget(living);
+                    session.attackCooldown = 10;
+                }
             } else {
-                session.attackCooldown = 3;
+                HitResult miningHit = mob.pick(5.0D, 1.0F, false);
+                if (miningHit instanceof BlockHitResult blockHit
+                        && blockHit.getType() == HitResult.Type.BLOCK) {
+                    BlockPos pos = blockHit.getBlockPos();
+                    if (!pos.equals(session.miningPos)) {
+                        stopMining(player, session);
+                        session.miningPos = pos.immutable();
+                        player.gameMode.handleBlockBreakAction(
+                                session.miningPos,
+                                ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK,
+                                blockHit.getDirection(),
+                                player.level().getMaxBuildHeight(),
+                                session.nextSequence++
+                        );
+                    }
+                } else {
+                    stopMining(player, session);
+                }
             }
+        } else {
+            stopMining(player, session);
         }
 
         if (session.interacting && !session.wasInteracting) {
@@ -207,8 +233,20 @@ public final class PossessionManager {
             }
         }
 
-        session.wasJumping = session.jumping;
         session.wasInteracting = session.interacting;
+    }
+
+    private static void stopMining(ServerPlayer player, Session session) {
+        if (session.miningPos != null) {
+            player.gameMode.handleBlockBreakAction(
+                    session.miningPos,
+                    ServerboundPlayerActionPacket.Action.STOP_DESTROY_BLOCK,
+                    Direction.UP,
+                    player.level().getMaxBuildHeight(),
+                    session.nextSequence++
+            );
+            session.miningPos = null;
+        }
     }
 
     /**
@@ -305,7 +343,9 @@ public final class PossessionManager {
         private boolean sprinting;
         private boolean attacking;
         private boolean interacting;
-        private boolean wasJumping;
+        private boolean jumpTriggered;
+        private BlockPos miningPos;
+        private int nextSequence;
         private int attackCooldown;
         private boolean wasInteracting;
 
