@@ -58,10 +58,10 @@ public final class MIPSpecific {
     @SubscribeEvent
     public void onPlayerTick(PlayerTickEvent.Post event) {
         if (event.getEntity() instanceof ServerPlayer player) {
-            // Some modded hostile mobs keep reacquiring the hidden controller
-            // through custom target goals, including while the player is in
-            // Creative. Clear any target that bypassed the target-change event.
-            if (PossessionManager.isPossessing(player)) {
+            // Some modded hostile mobs keep reacquiring Creative players
+            // through custom target goals. Clear targets that bypassed the
+            // target-change event, even when no possession session is active.
+            if (player.isCreative()) {
                 PossessionManager.clearMobsTargetingPlayer(player, null);
             }
             PossessionManager.tick(player);
