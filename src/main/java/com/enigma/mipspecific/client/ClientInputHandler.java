@@ -40,17 +40,13 @@ public final class ClientInputHandler {
         float forward = (options.keyUp.isDown() ? 1.0F : 0.0F)
                 - (options.keyDown.isDown() ? 1.0F : 0.0F);
 
-        // Mouse input is applied to the active camera entity. Read its live
-        // rotation instead of copying the hidden player's stale rotation back
-        // onto it (which caused a client/server tug-of-war and right-turn jitter).
-        var camera = minecraft.getCameraEntity();
-        float yaw = camera != null ? camera.getYRot() : minecraft.player.getYRot();
-        float pitch = camera != null ? camera.getXRot() : minecraft.player.getXRot();
-        if (camera != null && camera != minecraft.player) {
-            // Avoid interpolation between an old angle and a wrapped new angle.
-            camera.yRotO = yaw;
-            camera.xRotO = pitch;
-        }
+        // Minecraft's mouse handler still applies look input to the local
+        // ServerPlayer even while another entity is used as the render camera.
+        // Read the player's live angles here; the camera Mob is updated by the
+        // server from this packet. Reading the Mob camera itself leaves pitch
+        // stuck at its previous value (usually level).
+        float yaw = minecraft.player.getYRot();
+        float pitch = minecraft.player.getXRot();
 
         PacketDistributor.sendToServer(new ControlInputPayload(
                 strafe,
