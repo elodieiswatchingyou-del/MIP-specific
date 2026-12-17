@@ -34,6 +34,12 @@ public final class MIPSpecific {
         event.getDispatcher().register(Commands.literal("possess")
                 .executes(context -> {
                     ServerPlayer player = context.getSource().getPlayerOrException();
+                    if (!player.connection.hasChannel(ControlInputPayload.TYPE)) {
+                        player.sendSystemMessage(Component.literal(
+                                "Install MIP-specific on your client to use /possess."
+                        ));
+                        return 0;
+                    }
                     if (PossessionManager.start(player)) {
                         player.sendSystemMessage(Component.literal("You are now possessing that entity. Use /unpossess to return."));
                         return 1;
