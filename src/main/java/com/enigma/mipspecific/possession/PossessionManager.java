@@ -194,6 +194,13 @@ public final class PossessionManager {
         // without this, remote clients may render the player inside the Mob.
         player.setInvisible(true);
 
+        // The controller must never become a passenger: doing so makes the
+        // client display the vehicle UI (for example, a horse jump bar) while
+        // the possessed Mob remains on the ground.
+        if (player.isPassenger()) {
+            player.stopRiding();
+        }
+
         // Keep the hidden controller close enough for vanilla interaction-distance checks.
         player.teleportTo(mob.getX(), mob.getY(), mob.getZ());
         mob.setYRot(session.yaw);
@@ -289,7 +296,14 @@ public final class PossessionManager {
         if (session.interacting && !session.wasInteracting) {
             Entity target = findLookTarget(mob, player, 4.5D);
             if (target != null) {
-                player.interactOn(target, InteractionHand.MAIN_HAND);
+                // Route mount interactions to the possessed Mob, not the
+                // hidden ServerPlayer. Calling player.interactOn() would mount
+                // the controller and show vehicle UI without moving the Mob.
+                if (target != mob && target.canAddPassenger(mob)) {
+                    mob.startRiding(target);
+                } else {
+                    player.interactOn(target, InteractionHand.MAIN_HAND);
+                }
             } else {
                 HitResult blockHit = mob.pick(4.5D, 1.0F, false);
                 if (blockHit instanceof BlockHitResult block) {
