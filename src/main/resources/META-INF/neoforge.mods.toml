@@ -12,7 +12,7 @@ description='''A multiplayer entity possession and control mod for NeoForge 1.21
 [[dependencies.mipspecific]]
 modId="neoforge"
 type="required"
-versionRange="[21.1.234,)"
+versionRange="[21.1.226,)"
 ordering="NONE"
 side="BOTH"
 
