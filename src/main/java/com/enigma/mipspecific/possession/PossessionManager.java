@@ -299,9 +299,9 @@ public final class PossessionManager {
                 // Route mount interactions to the possessed Mob, not the
                 // hidden ServerPlayer. Calling player.interactOn() would mount
                 // the controller and show vehicle UI without moving the Mob.
-                if (target != mob && target.canAddPassenger(mob)) {
-                    mob.startRiding(target);
-                } else {
+                if (target == mob || !mob.startRiding(target)) {
+                    // If the target cannot accept this Mob as a passenger,
+                    // retain the normal interaction path (buttons, doors, etc.).
                     player.interactOn(target, InteractionHand.MAIN_HAND);
                 }
             } else {
