@@ -73,7 +73,9 @@ public final class PossessionManager {
         player.setDeltaMovement(Vec3.ZERO);
         player.teleportTo(mob.getX(), mob.getY(), mob.getZ());
         player.setCamera(mob);
-        PacketDistributor.sendToPlayer(player, new PossessionStatePayload(true));
+        if (player.connection.hasChannel(PossessionStatePayload.TYPE)) {
+            PacketDistributor.sendToPlayer(player, new PossessionStatePayload(true));
+        }
         return true;
     }
 
@@ -108,7 +110,9 @@ public final class PossessionManager {
         }
         // Always clear the client-side possession flag, including when the
         // controller died and its physical state must be normalized on respawn.
-        PacketDistributor.sendToPlayer(player, new PossessionStatePayload(false));
+        if (player.connection.hasChannel(PossessionStatePayload.TYPE)) {
+            PacketDistributor.sendToPlayer(player, new PossessionStatePayload(false));
+        }
         return true;
     }
 
