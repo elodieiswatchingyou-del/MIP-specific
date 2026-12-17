@@ -6,6 +6,7 @@ license="All Rights Reserved"
 modId="mipspecific"
 version="${file.jarVersion}"
 displayName="MIP-specific"
+displayTest="IGNORE_SERVER_VERSION"
 authors="Enigma"
 description='''A multiplayer entity possession and control mod for NeoForge 1.21.1.'''
 
